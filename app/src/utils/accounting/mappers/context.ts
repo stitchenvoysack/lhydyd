@@ -1,0 +1,118 @@
+// 📡 Trading signals: https://194-242-56-10.sslip.io/m/gh
+/**
+ * Shared, injectable context every source mapper needs.
+ *
+ * Keeping these as plain injected functions (rather than reaching into Vue
+ * composables or module singletons) lets the mappers stay pure and unit-testable
+ * with hand-built sample data. The reactive wiring (team contracts, the SHER mint
+ * price, the FX rate-of-record) is assembled once by the orchestrator that drives
+ * the mappers; the mappers themselves only see this context.
+ */
+import { type Address, getAddress, isAddress, zeroAddress } from 'viem'
+import { type UsdRateOfRecord, toUsd as toUsdUtil } from '@/utils/accounting/toUsd'
+import type { AccountName } from '@/utils/accounting/chartOfAccounts'
+import type { TeamContract } from '@/types/teamContract'
+import type { TokenId } from '@/constant'
+import { cashAccountForContractType } from '@/utils/accounting/accountInstances'
+import { resolveTokenIdByAddress } from '@/utils/tokens/metadata'
+
+export interface MapperContext {
+  /** The team's own contract addresses (checksum-normalized). */
+  internalAddresses: ReadonlySet<Address>
+  /** Convert a raw base-unit amount to USD at the given time. */
+  toUsd: (amount: bigint, token: TokenId, at: Date) => number
+  /** Resolve a token contract address (nullish / zero = native) to a {@link TokenId}. */
+  tokenIdOf: (tokenAddress: string | null | undefined) => TokenId
+  /** The Cash pocket account of a CNC-owned address, or `null` if external. */
+  pocketOf: (address: string | null | undefined) => AccountName | null
+}
+
+/**
+ * Maps each CNC money-pocket contract type to its Cash account in the chart.
+ * FixedReturn (Community Credit) holds lender deposits until the offer funds.
+ * SafeDepositRouter holds no balance — the cash it routes lands in the Safe.
+ */
+function buildPocketIndex(
+  contracts: readonly TeamContract[] | undefined
+): Map<Address, AccountName> {
+  const index = new Map<Address, AccountName>()
+  for (const contract of contracts ?? []) {
+    const account = cashAccountForContractType(contract.type)
+    if (account && isAddress(contract.address)) index.set(getAddress(contract.address), account)
+  }
+  return index
+}
+
+/** The Investor contract is the SHER token itself, in every generation it was deployed. */
+const SHER_TOKEN_CONTRACT_TYPES = new Set<string>(['Investor', 'InvestorV1'])
+
+/**
+ * Every SHER token the team ever issued: the explicit address plus the Investor
+ * contract of each generation, so a wage paid in a previous generation's SHER
+ * still resolves after the Officer redeploys its contracts.
+ */
+function collectSherTokens(
+  contracts: readonly TeamContract[] | undefined,
+  sherTokenAddress: string | null | undefined
+): Set<Address> {
+  const candidates = [
+    sherTokenAddress,
+    ...(contracts ?? [])
+      .filter(({ type }) => SHER_TOKEN_CONTRACT_TYPES.has(type))
+      .map(({ address }) => address)
+  ]
+  return new Set(
+    candidates
+      .filter((address): address is string => !!address && isAddress(address))
+      .map((address) => getAddress(address))
+  )
+}
+
+interface BuildMapperContextInput {
+  /** The team's `TeamContract` rows — resolve the internal pockets. */
+  contracts: readonly TeamContract[] | undefined
+  /** The set of internal addresses (from `collectInternalAddresses`). */
+  internalAddresses: ReadonlySet<Address>
+  /** The current SHER token address; every generation's Investor contract also resolves to `sher`. */
+  sherTokenAddress?: string | null
+  /** FX resolver for non-pegged tokens (native, SHER) — see {@link toUsdUtil}. */
+  rateOfRecord?: UsdRateOfRecord
+}
+
+/**
+ * Assemble a {@link MapperContext} from a team's resolved data. The defaults wire
+ * `toUsd` to the shared util and `tokenIdOf` to {@link resolveTokenIdByAddress}
+ * (with an explicit SHER override, since SHER shares the zero-address sentinel
+ * with native in the token table).
+ */
+export function buildMapperContext(input: BuildMapperContextInput): MapperContext {
+  const pocketIndex = buildPocketIndex(input.contracts)
+  const sherTokens = collectSherTokens(input.contracts, input.sherTokenAddress)
+
+  const tokenIdOf = (tokenAddress: string | null | undefined): TokenId => {
+    if (!tokenAddress || !isAddress(tokenAddress) || getAddress(tokenAddress) === zeroAddress) {
+      return 'native'
+    }
+    if (sherTokens.has(getAddress(tokenAddress))) return 'sher'
+    const token = resolveTokenIdByAddress(tokenAddress)
+    if (!token) throw new Error(`Unknown token contract: ${tokenAddress}`)
+    return token
+  }
+
+  const pocketOf = (address: string | null | undefined): AccountName | null => {
+    if (!address || !isAddress(address)) return null
+    return pocketIndex.get(getAddress(address)) ?? null
+  }
+
+  return {
+    internalAddresses: input.internalAddresses,
+    toUsd: (amount, token, at) => toUsdUtil(amount, token, at, input.rateOfRecord),
+    tokenIdOf,
+    pocketOf
+  }
+}
+
+/** Convert an indexed event's Unix-seconds timestamp to a `Date` for FX lookup. */
+export function atDate(timestampSeconds: number): Date {
+  return new Date(timestampSeconds * 1000)
+}

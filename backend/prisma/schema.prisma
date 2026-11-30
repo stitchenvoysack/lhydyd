@@ -1,0 +1,352 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "cjs"
+  importFileExtension = ""
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum GlobalSettingStatus {
+  enabled
+  disabled
+  beta
+}
+
+model User {
+  address                   String                     @id @unique
+  name                      String?
+  nonce                     String
+  imageUrl                  String?
+  roles                     String[]                   @default(["ROLE_USER"])
+  teams                     Team[]                     @relation("MemberTeams")
+  ownedTeams                Team[]                     @relation("OwnedTeams")
+  notifications             Notification[]
+  BoardOfDirectorActions    BoardOfDirectorActions[]
+  memberTeamsData           MemberTeamsData[]
+  Wage                      Wage[]
+  weeklyClaims              WeeklyClaim[]
+  Expense                   Expense[]
+  journalAccountAssignments JournalAccountAssignment[]
+  transactionMemos          TransactionMemo[]
+  createdAt                 DateTime                   @default(now())
+  updatedAt                 DateTime                   @updatedAt
+}
+
+model Team {
+  id                        Int                        @id @default(autoincrement())
+  members                   User[]                     @relation("MemberTeams")
+  owner                     User                       @relation("OwnedTeams", fields: [ownerAddress], references: [address], onDelete: Restrict)
+  ownerAddress              String
+  description               String?
+  name                      String
+  slug                      String                     @unique
+  isArchived                Boolean                    @default(false)
+  requireWeeklyGoals        Boolean                    @default(false)
+  BoardOfDirectorActions    BoardOfDirectorActions[]
+  teamContracts             TeamContract[]
+  teamOfficers              TeamOfficer[]
+  memberTeamsData           MemberTeamsData[]
+  Wage                      Wage[]
+  weeklyClaims              WeeklyClaim[]
+  Expense                   Expense[]
+  createdAt                 DateTime                   @default(now())
+  updatedAt                 DateTime                   @updatedAt
+  teamFunctionOverrides     TeamFunctionOverride[]
+  fixedReturnOfferings      FixedReturnOffering[]
+  investorMigrations        InvestorMigration[]
+  journalAccountAssignments JournalAccountAssignment[]
+  transactionMemos          TransactionMemo[]
+}
+
+model MemberTeamsData {
+  id            Int      @id @default(autoincrement()) // Add an ID for easy referencing
+  member        User     @relation(fields: [memberAddress], references: [address], onDelete: Cascade)
+  team          Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  isHidden      Boolean  @default(false)
+  isFavorite    Boolean  @default(false)
+  memberAddress String
+  teamId        Int
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([memberAddress, teamId])
+}
+
+model Expense {
+  id          Int      @id @default(autoincrement()) // Add an ID for easy referencing
+  userAddress String
+  teamId      Int
+  signature   String
+  data        Json
+  status      String // e.g., "singed", "expired", "disabled"
+  memo        String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userAddress], references: [address], onDelete: Cascade)
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+}
+
+model Wage {
+  id                          Int           @id @default(autoincrement())
+  team                        Team          @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user                        User          @relation(fields: [userAddress], references: [address], onDelete: Cascade)
+  teamId                      Int
+  userAddress                 String
+  ratePerHour                 Json          @default("[{\"type\": \"cash\", \"amount\": 0},{\"type\": \"usdc\", \"amount\": 0},{\"type\": \"token\", \"amount\": 0}]")
+  overtimeRatePerHour         Json?
+  maximumOvertimeHoursPerWeek Int           @default(0)
+  maximumHoursPerWeek         Int
+  maximumHoursPerDay          Int           @default(8)
+  disabled                    Boolean       @default(false)
+  nextWageId                  Int?          @unique
+  nextWage                    Wage?         @relation("wageRelated", fields: [nextWageId], references: [id], onDelete: SetNull)
+  previousWage                Wage?         @relation("wageRelated")
+  claims                      Claim[]
+  weeklyClaims                WeeklyClaim[]
+  createdAt                   DateTime      @default(now())
+  updatedAt                   DateTime      @updatedAt
+
+  // Only one "active" wage (nextWageId IS NULL) per (teamId, userAddress).
+  // Enforced by a deferrable EXCLUDE constraint (Wage_active_unique) in
+  // migration 20260428_wage_active_deferrable. Deferrable so chained
+  // create-and-relink can run inside a single transaction.
+  @@index([teamId, userAddress])
+}
+
+model Claim {
+  id              Int         @id @default(autoincrement()) // Add an ID for easy referencing
+  hoursWorked     Int         @default(0)
+  minutesWorked   Int
+  dayWorked       DateTime?
+  memo            String?
+  fileAttachments Json? // Stores file metadata and data for images and documents
+  wageId          Int
+  wage            Wage        @relation(fields: [wageId], references: [id], onDelete: Cascade)
+  weeklyClaimId   Int
+  weeklyClaim     WeeklyClaim @relation("WeeklyClaimToClaims", fields: [weeklyClaimId], references: [id], onDelete: Cascade)
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+}
+
+model WeeklyClaim {
+  id                           Int      @id @default(autoincrement())
+  status                       String?
+  weekStart                    DateTime
+  data                         Json
+  memberAddress                String
+  member                       User     @relation(fields: [memberAddress], references: [address], onDelete: Cascade)
+  teamId                       Int
+  team                         Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  signature                    String?
+  // EIP-712 verifying contract address the signature was bound to. Populated
+  // at sign time so `signed` rows can be classified as stale (and surfaced
+  // for re-signing) when the team's CashRemunerationEIP712 contract is later
+  // redeployed. Nullable for legacy rows signed before this column existed.
+  signedAgainstContractAddress String?
+  // Free-form Markdown memo of the member's goals for the week. One per weekly
+  // claim (the [teamId, memberAddress, weekStart] tuple). Upserted independently of daily
+  // claims — a goals-only week creates a claim-less WeeklyClaim row. Nullable
+  // for weeks with no goals set.
+  weeklyGoals                  String?
+  claims                       Claim[]  @relation("WeeklyClaimToClaims")
+  wageId                       Int
+  wage                         Wage     @relation(fields: [wageId], references: [id], onDelete: Cascade)
+  createdAt                    DateTime @default(now())
+  updatedAt                    DateTime @updatedAt
+
+  @@unique([teamId, memberAddress, weekStart])
+  @@index([weekStart])
+}
+
+model Notification {
+  id          Int      @id @default(autoincrement())
+  subject     String?
+  message     String
+  isRead      Boolean  @default(false)
+  userAddress String
+  user        User     @relation(fields: [userAddress], references: [address], onDelete: Cascade)
+  author      String?
+  resource    String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([userAddress])
+}
+
+model TeamContract {
+  id          Int          @id @default(autoincrement())
+  address     String       @unique
+  type        String
+  deployer    String
+  teamId      Int
+  team        Team         @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  officerId   Int?
+  officer     TeamOfficer? @relation(fields: [officerId], references: [id], onDelete: SetNull)
+  // A team keeps every Safe it registered. Its default Safe is the one not disabled
+  // with the latest activatedAt; making a Safe the default again refreshes that date.
+  activatedAt DateTime     @default(now())
+  removedAt   DateTime?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@index([address])
+  @@index([officerId])
+}
+
+model TeamOfficer {
+  id                Int            @id @default(autoincrement())
+  address           String         @unique
+  teamId            Int
+  team              Team           @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  deployer          String
+  deployBlockNumber BigInt?
+  deployedAt        DateTime?
+  // Officer-generation tag. New deploys land as 'v0.10' (the
+  // CashRemunerationEIP712 minutesWorked typehash); legacy rows backfilled
+  // to 'legacy'. Used to derive `isMigrated` on the Team payload so the UI
+  // can freeze new sign/submit flows on teams still on the previous
+  // contract version. Nullable to keep schema rollouts safe.
+  version           String?
+  // Linked list: each row points back to its predecessor. The current Officer
+  // for a team is the row with no nextOfficer (no successor exists).
+  previousOfficerId Int?           @unique
+  previousOfficer   TeamOfficer?   @relation("OfficerHistory", fields: [previousOfficerId], references: [id])
+  nextOfficer       TeamOfficer?   @relation("OfficerHistory")
+  contracts         TeamContract[]
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  @@index([teamId])
+}
+
+model BoardOfDirectorActions {
+  id            Int      @id @default(autoincrement())
+  actionId      Int
+  description   String
+  targetAddress String
+  userAddress   String
+  isExecuted    Boolean  @default(false)
+  data          String
+  createdBy     User     @relation(fields: [userAddress], references: [address], onDelete: Cascade)
+  teamId        Int
+  team          Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model GlobalSetting {
+  id                    Int                    @id @default(autoincrement())
+  functionName          String                 @unique
+  status                GlobalSettingStatus    @default(disabled)
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
+  teamFunctionOverrides TeamFunctionOverride[]
+}
+
+model TeamFunctionOverride {
+  id            Int           @id @default(autoincrement())
+  teamId        Int
+  team          Team          @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  functionName  String
+  globalSetting GlobalSetting @relation(fields: [functionName], references: [functionName], onDelete: Cascade)
+  status        String
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  @@unique([teamId, functionName], name: "unique_team_function")
+  @@index([teamId])
+}
+
+// Off-chain metadata for a FixedReturn lending offer. FixedReturn.sol's
+// createLendingOffer intentionally has no title/description params — the contract's
+// NatSpec says the calling application persists them linked by the returned offerId.
+// The on-chain contract address is resolved via TeamContract (teamId + type
+// 'FixedReturn'), same as Expense resolves ExpenseAccountEIP712's address, rather than
+// duplicating it here.
+model FixedReturnOffering {
+  id        Int      @id @default(autoincrement())
+  teamId    Int
+  team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  offerId   Int
+  title     String
+  purpose   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([teamId, offerId])
+  @@index([teamId])
+}
+
+// Frozen shareholder snapshot for an InvestorV1 -> Investor (v2) Merkle-pull
+// migration (issue #2286). The list is captured client-side at the moment
+// setMigrationRoot is called and persisted here so any shareholder can later
+// fetch their (amount, proof) to self-claim — Ponder cannot reconstruct this
+// after the fact since it never indexed InvestorV1 Transfer events, and the
+// on-chain root alone doesn't reveal the leaves it commits to.
+model InvestorMigration {
+  id                      Int      @id @default(autoincrement())
+  teamId                  Int
+  team                    Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  previousInvestorAddress String
+  newInvestorAddress      String   @unique
+  merkleRoot              String
+  blockNumber             BigInt
+  // [{ shareholder: Address, amount: string (uint256) }, ...] — the frozen
+  // snapshot StandardMerkleTree.of(...) was built from; proofs are
+  // recomputed on demand from this list rather than stored, since the tree
+  // is a pure deterministic function of it.
+  shareholders            Json
+  createdAt               DateTime @default(now())
+
+  @@index([teamId])
+}
+
+// One owner-selected counter-account for an eligible transaction-backed JournalEntry.
+// The accounting engine owns eligibility and applies the account directly to the
+// assignable journal line; the API stores no accounting category translation.
+model JournalAccountAssignment {
+  id                Int      @id @default(autoincrement())
+  teamId            Int
+  team              Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  // Canonical lowercase transaction hash, also used as the JournalEntry identity.
+  journalEntryId    String
+  // Stable account-family id from the canonical chart of accounts.
+  accountId         String
+  memo              String?
+  // Attribution is independent of the assignment lifecycle.
+  assignedByAddress String?
+  assignedBy        User?    @relation(fields: [assignedByAddress], references: [address], onDelete: SetNull)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@unique([teamId, journalEntryId])
+}
+
+// A free-text note on one team transaction (a Bank deposit or an Expense Account
+// payment), written by the member who sent it or by the owner. Accounting shows it;
+// it never changes an amount, an account or a balance.
+model TransactionMemo {
+  id            Int      @id @default(autoincrement())
+  teamId        Int
+  team          Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  // Canonical lowercase transaction hash, also used as the JournalEntry identity.
+  txHash        String
+  memo          String
+  // Last writer; the note survives the deletion of that user.
+  authorAddress String?
+  author        User?    @relation(fields: [authorAddress], references: [address], onDelete: SetNull)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([teamId, txHash])
+}

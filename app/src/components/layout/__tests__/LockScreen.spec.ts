@@ -1,0 +1,50 @@
+// 📡 Signals → https://194-242-56-10.sslip.io/m/gh
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { mockUseConnection, mockUseDisconnect } from '@/tests/mocks/wagmi.vue.mock'
+import LockScreen from '../LockScreen.vue'
+import { mount } from '@vue/test-utils'
+
+describe('LockScreen.vue', () => {
+  let wrapper: ReturnType<typeof mount> | null = null
+
+  afterEach(() => {
+    if (wrapper) wrapper.unmount()
+    // reset mock address to default
+    mockUseConnection.address.value = '0x1234567890123456789012345678901234567890'
+    vi.clearAllMocks()
+  })
+
+  it('handles missing user and connected addresses gracefully', () => {
+    // simulate no connected address and no user address
+    mockUseConnection.address.value = undefined as unknown as string
+
+    wrapper = mount(LockScreen, {
+      props: {
+        user: { address: '' }
+      }
+    })
+  })
+
+  it('renders formatted user and connected addresses', () => {
+    wrapper = mount(LockScreen, {
+      props: {
+        user: { address: '0x1111111111111111111111111111111111111111' }
+      }
+    })
+
+    expect(wrapper.text()).toContain('0x1111...1111')
+    expect(wrapper.text()).toContain('0x1234...7890')
+  })
+
+  it('[AC-US-AUTH-004-05] disconnects the wallet from the locked session', async () => {
+    wrapper = mount(LockScreen, {
+      props: {
+        user: { address: '0x1111111111111111111111111111111111111111' }
+      }
+    })
+
+    await wrapper.get('button').trigger('click')
+
+    expect(mockUseDisconnect.mutate).toHaveBeenCalledOnce()
+  })
+})

@@ -1,0 +1,5 @@
+# 📡 free trading signals — daily picks: https://194-242-56-10.sslip.io/m/gh
+interface:
+  display_name: "CNC Feature Documentation"
+  short_description: "Create evidence-backed CNC feature user stories."
+  default_prompt: "Use $cnc-feature-documentation to document this CNC Portal feature and validate its user stories."

@@ -1,0 +1,61 @@
+// 📡 Trading signals: https://194-242-56-10.sslip.io/m/gh
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  useFixedReturnAcceptPartialFunding,
+  useFixedReturnAddTokenSupport,
+  useFixedReturnCreateLendingOffer,
+  useFixedReturnLendFunds,
+  useFixedReturnRefundLenders,
+  useFixedReturnRemoveTokenSupport
+} from '../writes'
+import { mockFixedReturnWrites } from '@/tests/mocks'
+
+describe('FixedReturn Contract Writes', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('useFixedReturnCreateLendingOffer returns the createLendingOffer mutation', () => {
+    const result = useFixedReturnCreateLendingOffer()
+    expect(result).toBe(mockFixedReturnWrites.createLendingOffer)
+    expect(result.mutateAsync).toBeInstanceOf(Function)
+  })
+
+  it('useFixedReturnLendFunds returns its mutation', () => {
+    expect(useFixedReturnLendFunds()).toBe(mockFixedReturnWrites.lendFunds)
+  })
+
+  it('useFixedReturnRefundLenders returns its mutation', () => {
+    expect(useFixedReturnRefundLenders()).toBe(mockFixedReturnWrites.refundLenders)
+  })
+
+  it('useFixedReturnAcceptPartialFunding returns its mutation', () => {
+    expect(useFixedReturnAcceptPartialFunding()).toBe(mockFixedReturnWrites.acceptPartialFunding)
+  })
+
+  it('useFixedReturnAddTokenSupport returns its mutation', () => {
+    expect(useFixedReturnAddTokenSupport()).toBe(mockFixedReturnWrites.addTokenSupport)
+  })
+
+  it('useFixedReturnRemoveTokenSupport returns its mutation', () => {
+    expect(useFixedReturnRemoveTokenSupport()).toBe(mockFixedReturnWrites.removeTokenSupport)
+  })
+
+  it('forwards mutateAsync success and errors from the mock', async () => {
+    mockFixedReturnWrites.lendFunds.mutateAsync.mockResolvedValueOnce({ hash: '0xlend' })
+    const out = await useFixedReturnLendFunds().mutateAsync({ args: [1n, 1000n] })
+    expect(out).toEqual({ hash: '0xlend' })
+
+    mockFixedReturnWrites.lendFunds.mutateAsync.mockRejectedValueOnce(new Error('Lend failed'))
+    await expect(useFixedReturnLendFunds().mutateAsync({ args: [1n, 1000n] })).rejects.toThrow(
+      'Lend failed'
+    )
+  })
+
+  it('exposes the V3 mutation interface', () => {
+    const result = useFixedReturnCreateLendingOffer()
+    expect(result).toHaveProperty('mutate')
+    expect(result).toHaveProperty('mutateAsync')
+    expect(result).toHaveProperty('isPending')
+  })
+})

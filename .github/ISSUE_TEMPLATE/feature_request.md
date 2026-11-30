@@ -1,0 +1,41 @@
+---
+name: Feature request
+about: Suggest an idea for this project
+title: ""
+labels: ""
+assignees: ""
+---
+
+- [ ] I have reviewed the [contribution guide](https://github.com/globe-and-citizen/cnc-portal/blob/develop/CONTRIBUTION.md) to understand
+      the shared requirements for this work.
+
+**Recommended AI assistance:** If you use an AI agent, ask it to generate the **Relationship validation plan** section. If you do not use an
+agent, you may skip that section.
+
+## Description
+
+**Is your feature request related to a problem? Please describe.** A clear and concise description of what the problem is. Ex. I'm always
+frustrated when [...]
+
+**Describe the solution you'd like** A clear and concise description of what you want to happen.
+
+**Describe alternatives you've considered** A clear and concise description of any alternative solutions or features you've considered.
+
+**Additional context** Add any other context or screenshots about the feature request here.
+
+## Acceptance Criteria
+
+## Relationship validation plan — AI agent only
+
+Follow
+[Development Relationship Validation](https://github.com/globe-and-citizen/cnc-portal/blob/develop/docs/development-guide/relationship-validation.md)
+before implementation. Assess all checklist types and expand applicable relationships; justify grouped non-applicable types. Link canonical
+expectations instead of copying their criteria.
+
+**Scope / canonical expectations:** <affected behaviour and canonical references, or technical expectations with Story impact: None>
+
+**Affected consumers:** <participating domains, including consumers whose files may remain unchanged>
+
+| Check    | Source → target    | Guarantee / applicability reason       | Planned proof                  | Completion proposal / required decision        |
+| -------- | ------------------ | -------------------------------------- | ------------------------------ | ---------------------------------------------- |
+| <REL-ID> | <exact references> | <expected result or non-applicability> | <smallest sufficient evidence> | <gap, owner/destination, next action, or None> |

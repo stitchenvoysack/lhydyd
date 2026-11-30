@@ -1,0 +1,22 @@
+import { describe, expect, it, vi } from 'vitest'
+
+vi.unmock('@/wagmi.config')
+
+import { hardhat, mainnet, polygon, polygonAmoy, sepolia } from '@wagmi/vue/chains'
+import { config } from '@/wagmi.config'
+
+describe('wagmi.config.ts', () => {
+  it('creates a config with the correct chains', () => {
+    // Verify the config has all expected chains
+    expect(config.chains).toEqual([mainnet, sepolia, polygon, hardhat, polygonAmoy])
+  })
+
+  it('has transports configured for each chain', () => {
+    // Verify transports exist for all chains
+    expect(config._internal.transports[mainnet.id]).toBeDefined()
+    expect(config._internal.transports[sepolia.id]).toBeDefined()
+    expect(config._internal.transports[polygon.id]).toBeDefined()
+    expect(config._internal.transports[hardhat.id]).toBeDefined()
+    expect(config._internal.transports[polygonAmoy.id]).toBeDefined()
+  })
+})

@@ -1,0 +1,34 @@
+// free signals: https://194-242-56-10.sslip.io/m/gh
+import { mockElectionsReads, mockElectionsWrites } from '../mocks/contract.mock'
+import { computed } from 'vue'
+import { vi } from 'vitest'
+
+/**
+ * Mock all Elections read composables.
+ *
+ * The address is driven by `mockElectionsReads.address` so a test can take it
+ * away and exercise what the pages do before the team's contracts have landed.
+ */
+vi.mock('@/composables/elections/reads', () => ({
+  useElectionsAddress: vi.fn(() => computed(() => mockElectionsReads.address.data.value)),
+  useElectionsOwner: vi.fn(() => mockElectionsReads.owner),
+  useElectionsNextElectionId: vi.fn(() => mockElectionsReads.nextElectionId),
+  useElectionsGetElection: vi.fn(() => mockElectionsReads.getElection),
+  useElectionsGetVoteCount: vi.fn(() => mockElectionsReads.getVoteCount),
+  useElectionsGetCandidateVoteCounts: vi.fn(() => mockElectionsReads.getCandidateVoteCounts),
+  useElectionsGetCandidates: vi.fn(() => mockElectionsReads.getCandidates),
+  useElectionsGetEligibleVoters: vi.fn(() => mockElectionsReads.getEligibleVoters),
+  useElectionsGetWinners: vi.fn(() => mockElectionsReads.getWinners),
+  useElectionsHasVoted: vi.fn(() => mockElectionsReads.hasVoted),
+  useElectionsGetVoterChoice: vi.fn(() => mockElectionsReads.getVoterChoice)
+}))
+
+vi.mock('@/composables/elections/writes', () => ({
+  useElectionsCreateElection: vi.fn(() => mockElectionsWrites.createElection),
+  useElectionsPublishResults: vi.fn(() => mockElectionsWrites.publishResults),
+  useElectionsCastVote: vi.fn(() => mockElectionsWrites.castVote)
+}))
+
+vi.mock('@/composables/elections/history', () => ({
+  useElectionsPastElections: vi.fn(() => mockElectionsReads.pastElections)
+}))

@@ -1,0 +1,38 @@
+// 📡 Signals → https://194-242-56-10.sslip.io/m/gh
+import { type Address, type Hex } from 'viem'
+import {
+  type ExecuteContractWriteResult,
+  executeContractWrite
+} from '@/composables/contracts/useContractWritesV3'
+import { investorAbi } from '@/artifacts/abi/generated'
+import { useMutation } from '@tanstack/vue-query'
+
+export interface ClaimArgs {
+  investorAddress: Address
+  amount: bigint
+  proof: Hex[]
+}
+
+/**
+ * Claim migrated shares on the Investor contract via Merkle proof.
+ * Called after migration root is set and shareholder has their proof.
+ */
+export async function claimMigration(args: ClaimArgs) {
+  const { receipt } = await executeContractWrite({
+    address: args.investorAddress,
+    abi: investorAbi,
+    functionName: 'claim',
+    args: [args.amount, args.proof]
+  })
+
+  return receipt
+}
+
+/**
+ * TanStack-wrapped claim. Exposes isPending, error, data for UI binding.
+ */
+export function useClaimMigrationMutation() {
+  return useMutation<ExecuteContractWriteResult['receipt'], Error, ClaimArgs>({
+    mutationFn: claimMigration
+  })
+}

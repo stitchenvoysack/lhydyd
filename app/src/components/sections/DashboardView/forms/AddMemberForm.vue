@@ -1,0 +1,92 @@
+<template>
+  <div class="flex flex-col gap-5">
+    <MultiSelectMemberInput v-model="formData" member-scope="non-team-members" />
+
+    <template v-if="addMembersError">
+      <UAlert
+        v-if="archivedTeamErrorMessage"
+        color="warning"
+        variant="soft"
+        :description="archivedTeamErrorMessage"
+      />
+      <UAlert
+        v-else-if="isUnauthorizedError"
+        color="warning"
+        variant="soft"
+        description="You don't have permission to add members."
+      />
+      <UAlert v-else color="error" variant="soft" :description="addMembersErrorMessage" />
+    </template>
+
+    <TeamArchivedTooltip v-slot="{ disabled: archivedDisabled }">
+      <UButton
+        color="primary"
+        class="justify-center"
+        :loading="addMembersLoading"
+        :disabled="addMembersLoading || archivedDisabled"
+        data-test="add-members-submit"
+        label="Add Members"
+        @click="handleAddMembers"
+      />
+    </TeamArchivedTooltip>
+  </div>
+
+  <hr class="my-0" />
+</template>
+<script setup lang="ts">
+import { type MemberInput, useAddMembersMutation } from '@/queries/member.queries'
+import { computed, ref } from 'vue'
+import type { Member } from '@/types'
+import MultiSelectMemberInput from '@/components/ui/inputs/MultiSelectMemberInput.vue'
+import TeamArchivedTooltip from '@/components/ui/TeamArchivedTooltip.vue'
+import { getAxiosErrorMessage } from '@/utils/errors/http'
+import { log } from '@/lib/logging'
+import { useArchivedTeamMutationError } from '@/composables/useArchivedTeamMutationError'
+
+const emits = defineEmits(['memberAdded'])
+const toast = useToast()
+
+const props = defineProps<{
+  teamId: string | number
+}>()
+
+const formData = ref<Array<Member>>([])
+
+const {
+  mutate: executeAddMembers,
+  isPending: addMembersLoading,
+  error: addMembersError
+} = useAddMembersMutation()
+
+const archivedTeamErrorMessage = useArchivedTeamMutationError(() => addMembersError.value)
+
+const isUnauthorizedError = computed(
+  () => (addMembersError.value as { response?: { status?: number } })?.response?.status === 401
+)
+
+const addMembersErrorMessage = computed(() =>
+  getAxiosErrorMessage(addMembersError.value, 'Something went wrong. Unable to add members.')
+)
+
+const handleAddMembers = () => {
+  executeAddMembers(
+    {
+      pathParams: { teamId: props.teamId },
+      body: formData.value.map(({ address, name }) => ({
+        address,
+        name
+      })) as unknown as MemberInput[]
+    },
+    {
+      onSuccess: () => {
+        toast.add({ title: 'Members added successfully', color: 'success' })
+        formData.value = []
+        emits('memberAdded')
+      },
+      onError: (error: unknown) => {
+        log.error('AddMemberForm - handleAddMembers error:', error)
+      }
+    }
+  )
+}
+</script>

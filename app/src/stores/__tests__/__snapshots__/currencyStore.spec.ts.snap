@@ -1,0 +1,70 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Currency Store > fetches and returns token prices and info 1`] = `
+{
+  "code": "GO",
+  "id": "native",
+  "name": "GO",
+  "prices": [
+    {
+      "code": "EUR",
+      "id": "local",
+      "price": 900,
+      "symbol": "€",
+    },
+    {
+      "code": "USD",
+      "id": "usd",
+      "price": 1000,
+      "symbol": "$",
+    },
+  ],
+  "symbol": "GO",
+}
+`;
+
+exports[`Currency Store > fetches and returns token prices and info 2`] = `
+{
+  "code": "USDC",
+  "id": "usdc",
+  "name": "USD Coin",
+  "prices": [
+    {
+      "code": "EUR",
+      "id": "local",
+      "price": 900,
+      "symbol": "€",
+    },
+    {
+      "code": "USD",
+      "id": "usd",
+      "price": 1000,
+      "symbol": "$",
+    },
+  ],
+  "symbol": "USDC",
+}
+`;
+
+exports[`Currency Store > preserves unavailable prices when the Axios market request fails 1`] = `
+{
+  "code": "GO",
+  "id": "native",
+  "name": "GO",
+  "prices": [
+    {
+      "code": "USD",
+      "id": "local",
+      "price": null,
+      "symbol": "$",
+    },
+    {
+      "code": "USD",
+      "id": "usd",
+      "price": null,
+      "symbol": "$",
+    },
+  ],
+  "symbol": "GO",
+}
+`;

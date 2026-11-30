@@ -1,0 +1,10 @@
+node_modules
+.git
+.gitignore
+*.md
+dist
+.env
+.env.*
+!.env.example
+
+src/generated/prisma

@@ -1,0 +1,73 @@
+# 📡 free trading signals — daily picks: https://194-242-56-10.sslip.io/m/gh
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+
+/src/artifacts/deployed_addresses/chain-31337.json
+
+# Bulk transfer recipients (not versioned)
+/contract/scripts/recipients.json
+
+# Local contract-upgrade rollback manifests (contain live deployment addresses)
+/contract/.upgrade-state/
+
+node_modules
+.DS_Store
+dist
+dist-ssr
+coverage
+*.local
+
+/cypress/videos/
+/cypress/screenshots/
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+*.tsbuildinfo
+.env
+docs/dummy
+
+test-results
+
+# Gas reporter output (generated during testing)
+gasReporterOutput.json
+backend/.env.production
+app/.env.production
+.mcp.json
+
+# Codex
+.codex/
+
+# Local review / architecture notes (not for public repo)
+/reviews/
+/archi-update.md
+
+# Local report artifacts: coverage reports, agent planning scratchpad, audit
+# reports, issue and PR drafts (never committed)
+/reports/
+
+# Keep .claude local (settings, worktrees, …) but share committed agent skills
+.claude/*
+!.claude/skills/
+
+# Local working todolist shared between dev and AI agents (never committed)
+/todolist.md
+
+# Accounting export artifacts dropped at the root of app/ when an export runs
+# outside a browser (jsPDF / the Excel writer fall back to the process cwd)
+/app/*.pdf
+/app/*.xlsx

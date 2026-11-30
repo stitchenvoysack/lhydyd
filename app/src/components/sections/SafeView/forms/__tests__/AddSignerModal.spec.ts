@@ -1,0 +1,271 @@
+// 📡 free trading signals — daily picks: https://194-242-56-10.sslip.io/m/gh
+import { type ComponentPublicInstance, nextTick } from 'vue'
+import { type VueWrapper, flushPromises, mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import AddSignerModal from '@/components/sections/SafeView/forms/AddSignerModal.vue'
+import type { User } from '@/types'
+import { mockToast } from '@/tests/mocks/store.mock'
+import { mockUseChainId } from '@/tests/mocks'
+
+interface AddSignerModalInstance extends ComponentPublicInstance {
+  isOpen: boolean
+  errorMessage: string
+  newSigners: User[]
+  validNewSigners: User[]
+  formState: {
+    newSigners: Array<{ address: string }>
+    newThreshold: number
+    shouldPropose: boolean
+  }
+  formSchema: {
+    safeParse: (input: unknown) => {
+      success: boolean
+      error?: { issues: Array<{ message: string }> }
+    }
+  }
+  handleAddSigners(): void
+}
+
+const { mockUpdateOwnersMutate, mockUpdateOwnersPending } = vi.hoisted(() => ({
+  mockUpdateOwnersMutate: vi.fn(),
+  mockUpdateOwnersPending: { value: false }
+}))
+
+vi.mock('@/queries/safe.mutations', () => ({
+  useUpdateSafeOwnersMutation: () => ({
+    mutate: mockUpdateOwnersMutate,
+    isPending: mockUpdateOwnersPending
+  })
+}))
+
+// Mock data
+const MOCK_USERS: User[] = [
+  { id: '1', address: '0x1234567890123456789012345678901234567890', name: 'Alice' },
+  { id: '2', address: '0xabcdefabcdefabcdefabcdefabcdefabcdefabcd', name: 'Bob' }
+]
+
+const MOCK_CURRENT_OWNERS = ['0x1111111111111111111111111111111111111111']
+const MOCK_SAFE_ADDRESS = '0x1111111111111111111111111111111111111111' as const
+
+let wrapper: VueWrapper<AddSignerModalInstance>
+
+const createWrapper = (props = {}) =>
+  mount(AddSignerModal, {
+    props: {
+      modelValue: true,
+      safeAddress: MOCK_SAFE_ADDRESS,
+      currentOwners: MOCK_CURRENT_OWNERS,
+      currentThreshold: 1,
+      ...props
+    },
+    global: {
+      stubs: {
+        MultiSelectMemberInput: {
+          template: '<div data-test="new-signers-input"></div>',
+          props: ['modelValue', 'currentSafeOwners'],
+          emits: ['update:modelValue']
+        }
+      }
+    }
+  }) as unknown as VueWrapper<AddSignerModalInstance>
+
+describe('AddSignerModal', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockUseChainId.value = 137
+    mockUpdateOwnersPending.value = false
+    mockUpdateOwnersMutate.mockImplementation(() => undefined)
+  })
+
+  afterEach(() => {
+    if (wrapper) wrapper.unmount()
+  })
+
+  describe('Modal v-model (isOpen)', () => {
+    it('emits update:modelValue when isOpen changes', async () => {
+      wrapper = createWrapper({ modelValue: true })
+      await nextTick()
+
+      wrapper.vm.isOpen = false
+      await nextTick()
+
+      expect(wrapper.emitted('update:modelValue')).toBeTruthy()
+      expect(wrapper.emitted('update:modelValue')?.[0]).toEqual([false])
+    })
+
+    it('updates isOpen when modelValue prop changes', async () => {
+      wrapper = createWrapper({ modelValue: false })
+      await nextTick()
+      expect(wrapper.vm.isOpen).toBe(false)
+
+      await wrapper.setProps({ modelValue: true })
+      await nextTick()
+      expect(wrapper.vm.isOpen).toBe(true)
+    })
+  })
+
+  describe('Validation', () => {
+    it('rejects invalid signer addresses in form schema', () => {
+      wrapper = createWrapper()
+
+      const result = wrapper.vm.formSchema.safeParse({
+        ...wrapper.vm.formState,
+        newSigners: [{ address: 'invalid-address' }]
+      })
+
+      expect(result.success).toBe(false)
+      expect(result.error?.issues.some((issue) => issue.message === 'Invalid signer address')).toBe(
+        true
+      )
+    })
+
+    it('rejects schema payloads without any valid new signer', () => {
+      wrapper = createWrapper()
+
+      const result = wrapper.vm.formSchema.safeParse({
+        ...wrapper.vm.formState,
+        newSigners: [{ address: MOCK_CURRENT_OWNERS[0] }]
+      })
+
+      expect(result.success).toBe(false)
+      expect(
+        result.error?.issues.some(
+          (issue) => issue.message === 'Please add at least one valid signer'
+        )
+      ).toBe(true)
+    })
+
+    it('filters out signers with invalid addresses', async () => {
+      wrapper = createWrapper()
+      wrapper.vm.newSigners = [{ id: 'x', address: 'invalid', name: 'Invalid' }, MOCK_USERS[0]]
+      await nextTick()
+
+      expect(wrapper.vm.validNewSigners).toHaveLength(1)
+      expect(wrapper.vm.validNewSigners[0]?.address).toBe(MOCK_USERS[0].address)
+    })
+
+    it('filters out existing owners from valid signers', async () => {
+      wrapper = createWrapper()
+      wrapper.vm.newSigners = [
+        { id: 'x', address: MOCK_CURRENT_OWNERS[0], name: 'Existing' },
+        MOCK_USERS[0]
+      ]
+      await nextTick()
+
+      expect(wrapper.vm.validNewSigners).toHaveLength(1)
+      expect(wrapper.vm.validNewSigners[0]?.address).toBe(MOCK_USERS[0].address)
+    })
+  })
+
+  describe('Actions', () => {
+    it('shows error when submitting without valid signers', async () => {
+      wrapper = createWrapper()
+
+      wrapper.vm.handleAddSigners()
+      await flushPromises()
+
+      expect(wrapper.vm.errorMessage).toBe('Please add at least one valid signer')
+      expect(mockUpdateOwnersMutate).not.toHaveBeenCalled()
+    })
+
+    it('[AC-US-SAFE-004-01] adds a signer after successful execution', async () => {
+      mockUpdateOwnersMutate.mockImplementation((_params, callbacks) => callbacks?.onSuccess?.())
+      wrapper = createWrapper({ currentThreshold: 1 })
+      wrapper.vm.newSigners = [MOCK_USERS[0]]
+      await nextTick()
+
+      wrapper.vm.handleAddSigners()
+      await flushPromises()
+
+      expect(mockUpdateOwnersMutate).toHaveBeenCalledTimes(1)
+      expect(mockUpdateOwnersMutate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          body: expect.objectContaining({
+            ownersToAdd: [MOCK_USERS[0].address],
+            newThreshold: 1,
+            shouldPropose: false
+          })
+        }),
+        expect.any(Object)
+      )
+      expect(wrapper.emitted('signer-added')).toBeTruthy()
+      expect(wrapper.emitted('close-modal')).toBeTruthy()
+      expect(mockToast.add).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Success',
+          description: 'Signers added successfully',
+          color: 'success'
+        })
+      )
+    })
+
+    it('[AC-US-SAFE-004-06] submits a signer change through the current threshold flow', async () => {
+      mockUpdateOwnersMutate.mockImplementation((_params, callbacks) => callbacks?.onSuccess?.())
+      wrapper = createWrapper({ currentThreshold: 2 })
+      wrapper.vm.newSigners = [MOCK_USERS[0]]
+      await nextTick()
+
+      wrapper.vm.handleAddSigners()
+      await flushPromises()
+
+      expect(mockUpdateOwnersMutate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          body: expect.objectContaining({
+            ownersToAdd: [MOCK_USERS[0].address],
+            newThreshold: 2,
+            shouldPropose: true
+          })
+        }),
+        expect.any(Object)
+      )
+      expect(mockToast.add).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Success',
+          description: 'Signer addition proposal submitted successfully',
+          color: 'success'
+        })
+      )
+    })
+
+    it('handles updateOwners error with generic message', async () => {
+      mockUpdateOwnersMutate.mockImplementation((_params, callbacks) =>
+        callbacks?.onError?.(new Error())
+      )
+      wrapper = createWrapper()
+      wrapper.vm.newSigners = [MOCK_USERS[0]]
+      await nextTick()
+
+      wrapper.vm.handleAddSigners()
+      await flushPromises()
+
+      expect(wrapper.vm.errorMessage).toBe('Failed to add signers')
+    })
+
+    it('handles updateOwners error with specific message', async () => {
+      mockUpdateOwnersMutate.mockImplementation((_params, callbacks) =>
+        callbacks?.onError?.(new Error('Network error'))
+      )
+      wrapper = createWrapper()
+      wrapper.vm.newSigners = [MOCK_USERS[0]]
+      await nextTick()
+
+      wrapper.vm.handleAddSigners()
+      await flushPromises()
+
+      expect(wrapper.vm.errorMessage).toBe('Failed to add signers: Network error')
+    })
+
+    it('does not close modal or emit when mutation callbacks are not invoked', async () => {
+      mockUpdateOwnersMutate.mockImplementation(() => undefined)
+      wrapper = createWrapper()
+      wrapper.vm.newSigners = [MOCK_USERS[0]]
+      await nextTick()
+
+      wrapper.vm.handleAddSigners()
+      await flushPromises()
+
+      expect(wrapper.emitted('signer-added')).toBeFalsy()
+      expect(wrapper.emitted('close-modal')).toBeFalsy()
+    })
+  })
+})

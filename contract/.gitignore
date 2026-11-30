@@ -1,0 +1,20 @@
+# 📡 Trading signals: https://194-242-56-10.sslip.io/m/gh
+node_modules
+.env
+
+# Hardhat files
+/cache
+/artifacts
+/ignition/deployments/chain-31337
+/ignition/deployments/*/build-info
+
+# TypeChain files
+/typechain
+/typechain-types
+
+# solidity-coverage files
+/coverage
+/coverage.json
+
+# Per-team shareholder migration snapshots (operational output, not source)
+/migration-snapshots

@@ -1,0 +1,85 @@
+// 📡 Signals → https://194-242-56-10.sslip.io/m/gh
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { multerState } = vi.hoisted(() => ({
+  multerState: {
+    options: undefined as any,
+  },
+}));
+
+// Mock storageService
+vi.mock('../../services/storageService', () => ({
+  ALLOWED_MIMETYPES: [
+    'image/png',
+    'image/jpeg',
+    'image/jpg',
+    'image/webp',
+    'application/pdf',
+    'text/plain',
+    'application/zip',
+    'application/x-zip-compressed',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  ],
+  MAX_FILE_SIZE: 10 * 1024 * 1024,
+}));
+
+// Mock multer
+vi.mock('multer', () => {
+  const mockMemoryStorage = vi.fn(() => ({}));
+  const mockMulter: ReturnType<typeof vi.fn> & { memoryStorage?: ReturnType<typeof vi.fn> } = vi.fn(
+    (options: unknown) => {
+      multerState.options = options;
+      return {
+        single: vi.fn(),
+        array: vi.fn(),
+      };
+    }
+  );
+  mockMulter.memoryStorage = mockMemoryStorage;
+  return {
+    default: mockMulter,
+  };
+});
+
+describe('upload', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.resetModules();
+    multerState.options = undefined;
+  });
+
+  describe('upload middleware', () => {
+    it('exports upload middleware', async () => {
+      const { upload } = await import('../upload');
+
+      expect(upload).toBeDefined();
+      expect(upload.single).toBeDefined();
+      expect(typeof upload.single).toBe('function');
+    });
+
+    it('accepts allowed mimetypes in fileFilter', async () => {
+      await import('../upload');
+
+      const callback = vi.fn();
+      multerState.options.fileFilter({} as any, { mimetype: 'image/png' } as any, callback);
+
+      expect(callback).toHaveBeenCalledWith(null, true);
+    });
+
+    it('rejects unsupported mimetypes in fileFilter', async () => {
+      await import('../upload');
+
+      const callback = vi.fn();
+      multerState.options.fileFilter(
+        {} as any,
+        { mimetype: 'application/octet-stream' } as any,
+        callback
+      );
+
+      expect(callback).toHaveBeenCalledTimes(1);
+      const [error] = callback.mock.calls[0];
+      expect(error).toBeInstanceOf(Error);
+      expect((error as Error).message).toContain('Only image files');
+    });
+  });
+});

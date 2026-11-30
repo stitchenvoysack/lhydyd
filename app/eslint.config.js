@@ -1,0 +1,388 @@
+// 📡 free trading signals — daily picks: https://194-242-56-10.sslip.io/m/gh
+import { vueTsConfigs, withVueTs } from '@vue/eslint-config-typescript'
+import pluginVitest from '@vitest/eslint-plugin'
+import pluginVue from 'eslint-plugin-vue'
+import skipFormatting from '@vue/eslint-config-prettier/skip-formatting'
+
+const tailwindClassAssertionMessage =
+  'Avoid asserting on Tailwind / utility classes — they break on every styling refactor. Prefer data-test selectors and behavioral assertions (text, emitted, attributes). See app/src/tests/README.md.'
+
+// Direct: expect(x.classes()).toContain(...)
+const tailwindClassAssertion = {
+  selector:
+    "CallExpression[callee.object.callee.name='expect'][callee.object.arguments.0.type='CallExpression'][callee.object.arguments.0.callee.property.name='classes']",
+  message: tailwindClassAssertionMessage
+}
+
+// Optional chain: expect(x?.classes()).toContain(...)
+const tailwindClassAssertionOptional = {
+  selector:
+    "CallExpression[callee.object.callee.name='expect'][callee.object.arguments.0.type='ChainExpression'][callee.object.arguments.0.expression.callee.property.name='classes']",
+  message: tailwindClassAssertionMessage
+}
+
+// Includes matcher: x.classes().includes('...') — same fragility, different assertion shape
+const tailwindClassIncludes = {
+  selector:
+    "CallExpression[callee.property.name='includes'][callee.object.type='CallExpression'][callee.object.callee.property.name='classes']",
+  message: tailwindClassAssertionMessage
+}
+
+const vmCast = {
+  selector: "TSAsExpression > MemberExpression.expression[property.name='vm']",
+  message:
+    'Avoid casting `wrapper.vm as Xxx` to reach component internals — it couples tests to implementation. Drive the component through DOM events (setValue, trigger) and assert via emitted()/text()/props. See app/src/tests/README.md.'
+}
+
+// Global-mock enforcement (issue #2014).
+//
+// `app/vitest.config.ts` loads a set of setup files from `src/tests/setup/`
+// that call `vi.mock(...)` once for every commonly used dependency
+// (wagmi, viem, TanStack Query, Pinia stores, the Nuxt UI primitives we
+// stub, the `@/composables/<domain>/{reads,writes}` ERC20-style modules,
+// the canned query hooks, …). Helpers for tweaking those mocks per test
+// live under `@/tests/mocks`.
+//
+// New specs must reuse the global mocks rather than re-declare a local
+// `vi.mock('<same-path>')` block — re-mocking shadows the global setup,
+// duplicates `vi.hoisted` boilerplate, and drifts away from the canonical
+// shape of the mock. Spec files that re-mock any of the paths below are
+// flagged so they show up in code review (and in lint output) instead of
+// silently regressing the system.
+//
+// Maintenance:
+//   - The `bannedGlobalMockPaths` list mirrors the `vi.mock(...)` first
+//     arguments found in `src/tests/setup/*.setup.ts`. Anything globally
+//     mocked there must appear here, and vice-versa.
+//   - The guard applies to every spec. Add shared mocks to the setup files and
+//     their override hooks to `@/tests/mocks`; do not create per-file exemptions.
+
+const bannedGlobalMockPaths = [
+  // store.setup.ts
+  '@/stores/user',
+  '@/stores/teamStore',
+  '@/stores/currencyStore',
+  '@/stores',
+  '@nuxt/ui',
+  '@nuxt/ui/composables',
+  // composables.setup.ts
+  '@tanstack/vue-query',
+  '@/api',
+  'vue-router',
+  '@vueuse/core',
+  '@/queries/team.queries',
+  '@/queries/member.queries',
+  '@/queries/wage.queries',
+  '@/queries/notification.queries',
+  '@/queries/expense.queries',
+  // wagmi.vue.setup.ts
+  '@wagmi/vue',
+  '@wagmi/core',
+  '@/wagmi.config',
+  // viem.setup.ts
+  'viem',
+  // erc20-style domain setups
+  '@/composables/erc20/reads',
+  '@/composables/erc20/writes',
+  '@/composables/elections/reads',
+  '@/composables/elections/writes',
+  '@/composables/bank/reads',
+  '@/composables/bank/writes',
+  '@/composables/cashRemuneration/reads',
+  '@/composables/cashRemuneration/writes',
+  '@/composables/expenseAccount/reads',
+  '@/composables/expenseAccount/writes',
+  '@/composables/bod/reads',
+  '@/composables/bod/writes',
+  '@/composables/investor/reads',
+  '@/composables/investor/writes',
+  '@/composables/safeDepositRouter/reads',
+  '@/composables/safeDepositRouter/writes',
+  '@/composables/vesting/writes',
+  '@/composables/fixedReturn/reads',
+  '@/composables/fixedReturn/writes',
+  // nuxt-ui.setup.ts (component-level stubs)
+  '@nuxt/ui/components/Modal.vue',
+  '@nuxt/ui/components/Tooltip.vue',
+  '@nuxt/ui/components/SelectMenu.vue',
+  '@nuxt/ui/components/Icon.vue',
+  '@nuxt/ui/components/Button.vue',
+  '@nuxt/ui/components/Calendar.vue',
+  '@nuxt/ui/components/Popover.vue',
+  '@nuxt/ui/components/DropdownMenu.vue',
+  // axios.setup.ts
+  '@/lib/axios',
+  // utils.setup.ts
+  '@/lib/logging'
+]
+
+const globalMockMessage = (path) =>
+  `Don't re-mock '${path}' in a spec — it is already globally mocked via app/src/tests/setup/*.setup.ts. ` +
+  `Import the helpers from '@/tests/mocks' (e.g. mockTeamStore, mockERC20Reads, resetERC20Mocks) and override per-test values on them. ` +
+  `See app/src/tests/README.md and docs/testing/MOCK_SYSTEM.md.`
+
+const globalMockReMockSelectors = bannedGlobalMockPaths.map((path) => ({
+  selector: `CallExpression[callee.object.name='vi'][callee.property.name='mock'][arguments.0.value=${JSON.stringify(path)}]`,
+  message: globalMockMessage(path)
+}))
+
+export const noCustomQueryFacadeRule = {
+  meta: {
+    type: 'suggestion',
+    docs: {
+      description: 'review composables that replace standard query data and pending members'
+    },
+    schema: [],
+    messages: {
+      preferStandardQuery:
+        'Review this custom result/loading facade. Query-backed composables should normally return the standard TanStack query so consumers discover data, isPending, error, refetch, and the remaining query state.'
+    }
+  },
+  create(context) {
+    return {
+      'ReturnStatement > ObjectExpression'(node) {
+        const propertyNames = new Set(
+          node.properties
+            .filter((property) => property.type === 'Property' && !property.computed)
+            .map((property) => property.key.name ?? property.key.value)
+        )
+
+        if (propertyNames.has('result') && propertyNames.has('loading')) {
+          context.report({ node, messageId: 'preferStandardQuery' })
+        }
+      }
+    }
+  }
+}
+
+const queryContractPlugin = {
+  rules: {
+    'no-custom-query-facade': noCustomQueryFacadeRule
+  }
+}
+
+// Contract-writes V3 enforcement (issues #1798, #1926).
+//
+// All on-chain writes must go through `useContractWritesV3` from
+// `@/composables/contracts`. Raw wagmi write hooks are banned in feature
+// code so AI agents and humans cannot regress to V2-shaped patterns.
+//
+// Allowed importers (override below):
+//   - `src/composables/contracts/**` — the V3 implementation itself.
+//   - `src/composables/transactions/useSafeSendTransaction.ts` — Safe SDK
+//     wrapper that legitimately wraps `waitForTransactionReceipt`.
+//   - `src/composables/useContractFunctions.ts` — contract *deployment*
+//     path; `waitForTransactionReceipt` awaits a deploy receipt, not a
+//     write. Deployment is out of scope for the V3 writes migration.
+//   - `src/widget/**` — the standalone Payment Gate embed script. It runs
+//     outside the SPA's Vue/TanStack tree (no component instance, no
+//     QueryClient to inject), so `useContractWritesV3` isn't reachable, and
+//     it submits raw calldata (facture ID appended after the ABI-encoded
+//     call — see `src/utils/paymentGate/factureCalldata.ts`) that V3's
+//     ABI-only encoding can't produce anyway.
+//   - test-only mock setup files under `tests/`.
+const v3WriteRestrictedImports = {
+  paths: [
+    {
+      name: '@wagmi/vue',
+      importNames: ['useWriteContract', 'useWaitForTransactionReceipt'],
+      message:
+        'Use `useContractWritesV3` from `@/composables/contracts` for on-chain writes. See AGENTS.md and issue #1798.'
+    },
+    {
+      name: '@wagmi/core',
+      importNames: ['writeContract', 'waitForTransactionReceipt'],
+      message:
+        'Use `useContractWritesV3` from `@/composables/contracts` for on-chain writes. `readContract` / `estimateGas` / `simulateContract` remain allowed. See AGENTS.md and issue #1798.'
+    }
+  ]
+}
+
+// Formatting standardization (issue #2383).
+//
+// `src/utils/format/` is the single canonical implementation of every display
+// formatter (money, token amounts, dates, addresses). Everything else asks it
+// for a *named* style instead of re-deriving one from the raw primitives.
+//
+// The primitives below are banned outside that module because each one grew a
+// different convention in every file that reached for it: 14 dayjs pattern
+// strings for the same date, three `Intl.NumberFormat` precision policies for
+// the same amount, two ellipsis characters for the same address. #2376 is what
+// that costs in production — a `maximumFractionDigits: 0` default rounded every
+// fractional Community Credit amount to a whole number, so `0.2 USDC` displayed
+// as `0`.
+
+const formattingMessage =
+  'Use the canonical formatters from `@/utils/format` (formatUsd, formatToken, formatNumber, formatPercent, formatDate, formatDateTime, formatAddress, …) instead of formatting by hand. See .github/copilot-instructions/formatting-standards.md and issue #2383.'
+
+const bannedIntlFormatter = {
+  selector: "NewExpression[callee.object.name='Intl']",
+  message: formattingMessage
+}
+
+const bannedToLocale = {
+  selector: 'CallExpression[callee.property.name=/^toLocale(String|DateString|TimeString)$/]',
+  message: formattingMessage
+}
+
+// `toFixed` is banned for display *and* as an input to `parseUnits` — rounding a
+// value before converting it on-chain silently changes the amount transacted.
+const bannedToFixed = {
+  selector: "CallExpression[callee.property.name='toFixed']",
+  message: `${formattingMessage} For on-chain amounts, pass the unrounded value straight to \`parseUnits\` — never \`parseUnits(x.toFixed(d), d)\`.`
+}
+
+// `.format('MMM D, YYYY')` — a literal pattern string is the dayjs shape. Calls
+// like `formatter.format(value)` pass a value, not a literal, and stay allowed.
+const bannedDatePattern = {
+  selector: "CallExpression[callee.property.name='format'][arguments.0.type='Literal']",
+  message: formattingMessage
+}
+
+const formattingSelectors = [bannedIntlFormatter, bannedToLocale, bannedToFixed, bannedDatePattern]
+
+const testFiles = ['**/__tests__/**/*.{ts,tsx,vue}', '**/*.spec.{ts,tsx}', '**/*.test.{ts,tsx}']
+
+const appConfig = await withVueTs([
+  {
+    name: 'app/files-to-lint',
+    files: ['**/*.{ts,mts,tsx,vue}'],
+    rules: {
+      'max-lines': ['error', { max: 300, skipBlankLines: true, skipComments: true }]
+    }
+  },
+  {
+    // Generated contract artifacts are exempt from max-lines.
+    files: ['src/artifacts/**/*.{ts,mts,tsx,vue}'],
+    rules: {
+      'max-lines': 'off'
+    }
+  },
+  {
+    name: 'app/files-to-ignore',
+    ignores: [
+      'auto-imports.d.ts',
+      'components.d.ts',
+      '**/dist/**',
+      '**/dist-ssr/**',
+      '**/dist-widget/**',
+      '**/coverage/**',
+      '**/playwright-report/**',
+      '**/test-results/**'
+    ]
+  },
+  ...pluginVue.configs['flat/recommended-error'],
+  vueTsConfigs.recommended,
+  vueTsConfigs.recommendedTypeCheckedOnly,
+  {
+    name: 'app/vitest-tests',
+    files: testFiles,
+    plugins: { vitest: pluginVitest },
+    rules: {
+      'vitest/no-disabled-tests': 'warn'
+    }
+  },
+  {
+    // Test doubles group small components and deliberately accept loose props.
+    name: 'app/test-component-doubles',
+    files: [
+      '**/__tests__/**/*.{ts,tsx}',
+      '**/*.{spec,test,fixture}.{ts,tsx}',
+      'src/tests/**/*.{ts,tsx}'
+    ],
+    rules: {
+      'vue/one-component-per-file': 'off',
+      'vue/require-default-prop': 'off',
+      'vue/require-prop-types': 'off'
+    }
+  },
+  {
+    languageOptions: {
+      ecmaVersion: 'latest'
+    }
+    // ...other config
+  },
+  {
+    rules: {
+      '@typescript-eslint/no-unused-vars': 'error',
+      '@typescript-eslint/no-explicit-any': 'error',
+      '@typescript-eslint/no-empty-object-type': 'error',
+      'sort-imports': ['error', { allowSeparatedGroups: true }]
+    }
+  },
+  {
+    name: 'app/test-fragility-bans',
+    files: ['**/*.spec.ts', '**/*.spec.tsx', '**/__tests__/**/*.{ts,tsx}'],
+    ignores: ['src/tests/setup/**'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        tailwindClassAssertion,
+        tailwindClassAssertionOptional,
+        tailwindClassIncludes,
+        vmCast,
+        ...globalMockReMockSelectors
+      ]
+    }
+  },
+  {
+    name: 'app/contract-writes-v3-only',
+    files: ['src/**/*.{ts,tsx,vue}'],
+    ignores: [
+      'src/composables/contracts/**',
+      'src/composables/transactions/useSafeSendTransaction.ts',
+      '**/__tests__/**',
+      '**/*.spec.ts',
+      '**/*.spec.tsx',
+      'tests/**',
+      'src/composables/useContractFunctions.ts',
+      'src/widget/**'
+    ],
+    rules: {
+      'no-restricted-imports': ['error', v3WriteRestrictedImports]
+    }
+  },
+  {
+    name: 'app/formatting-standards',
+    files: ['src/**/*.{ts,tsx,vue}'],
+    ignores: [
+      // The canonical implementation — the one place the primitives belong.
+      'src/utils/format/**',
+      // Specs may assert against natively formatted expectations.
+      '**/__tests__/**',
+      '**/*.spec.{ts,tsx}'
+    ],
+    rules: {
+      // Two rules, one selector list: the core rule only walks `<script>`,
+      // `vue/no-restricted-syntax` covers `<template>` expressions — and a
+      // `{{ x.toFixed(2) }}` in a template is exactly the drift we're stopping.
+      'no-restricted-syntax': ['error', ...formattingSelectors],
+      'vue/no-restricted-syntax': ['error', ...formattingSelectors]
+    }
+  },
+  skipFormatting,
+  {
+    name: 'app/query-contract-review',
+    files: ['src/composables/**/*.{ts,tsx}'],
+    ignores: ['**/__tests__/**', '**/*.spec.{ts,tsx}'],
+    plugins: { cnc: queryContractPlugin },
+    rules: {
+      'cnc/no-custom-query-facade': 'warn'
+    }
+  }
+])
+
+// withVueTs enables the project service globally for type-aware rule overrides.
+export default [
+  ...appConfig,
+  {
+    name: 'app/vitest-unbound-method',
+    files: testFiles,
+    ignores: ['test/e2e/**'],
+    languageOptions: { parserOptions: { projectService: true, extraFileExtensions: ['.vue'] } },
+    rules: {
+      '@typescript-eslint/unbound-method': 'off',
+      'vitest/unbound-method': 'error'
+    }
+  }
+]

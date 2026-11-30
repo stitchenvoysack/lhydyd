@@ -1,0 +1,130 @@
+{
+  "storage": [
+    {
+      "astId": 30806,
+      "contract": "project/contracts/CashRemunerationEIP712.sol:CashRemunerationEIP712",
+      "label": "s_supportedTokens",
+      "offset": 0,
+      "slot": "0",
+      "type": "t_struct(AddressSet)15376_storage"
+    },
+    {
+      "astId": 20869,
+      "contract": "project/contracts/CashRemunerationEIP712.sol:CashRemunerationEIP712",
+      "label": "s_paidWageClaims",
+      "offset": 0,
+      "slot": "2",
+      "type": "t_mapping(t_bytes32,t_bool)"
+    },
+    {
+      "astId": 20871,
+      "contract": "project/contracts/CashRemunerationEIP712.sol:CashRemunerationEIP712",
+      "label": "s_officerAddress",
+      "offset": 0,
+      "slot": "3",
+      "type": "t_address"
+    },
+    {
+      "astId": 20875,
+      "contract": "project/contracts/CashRemunerationEIP712.sol:CashRemunerationEIP712",
+      "label": "s_disabledWageClaims",
+      "offset": 0,
+      "slot": "4",
+      "type": "t_mapping(t_bytes32,t_bool)"
+    },
+    {
+      "astId": 20879,
+      "contract": "project/contracts/CashRemunerationEIP712.sol:CashRemunerationEIP712",
+      "label": "__gap",
+      "offset": 0,
+      "slot": "5",
+      "type": "t_array(t_uint256)49_storage"
+    }
+  ],
+  "types": {
+    "t_address": {
+      "encoding": "inplace",
+      "label": "address",
+      "numberOfBytes": "20"
+    },
+    "t_array(t_bytes32)dyn_storage": {
+      "base": "t_bytes32",
+      "encoding": "dynamic_array",
+      "label": "bytes32[]",
+      "numberOfBytes": "32"
+    },
+    "t_array(t_uint256)49_storage": {
+      "base": "t_uint256",
+      "encoding": "inplace",
+      "label": "uint256[49]",
+      "numberOfBytes": "1568"
+    },
+    "t_bool": {
+      "encoding": "inplace",
+      "label": "bool",
+      "numberOfBytes": "1"
+    },
+    "t_bytes32": {
+      "encoding": "inplace",
+      "label": "bytes32",
+      "numberOfBytes": "32"
+    },
+    "t_mapping(t_bytes32,t_bool)": {
+      "encoding": "mapping",
+      "key": "t_bytes32",
+      "label": "mapping(bytes32 => bool)",
+      "numberOfBytes": "32",
+      "value": "t_bool"
+    },
+    "t_mapping(t_bytes32,t_uint256)": {
+      "encoding": "mapping",
+      "key": "t_bytes32",
+      "label": "mapping(bytes32 => uint256)",
+      "numberOfBytes": "32",
+      "value": "t_uint256"
+    },
+    "t_struct(AddressSet)15376_storage": {
+      "encoding": "inplace",
+      "label": "struct EnumerableSet.AddressSet",
+      "members": [
+        {
+          "astId": 15375,
+          "contract": "project/contracts/CashRemunerationEIP712.sol:CashRemunerationEIP712",
+          "label": "_inner",
+          "offset": 0,
+          "slot": "0",
+          "type": "t_struct(Set)14708_storage"
+        }
+      ],
+      "numberOfBytes": "64"
+    },
+    "t_struct(Set)14708_storage": {
+      "encoding": "inplace",
+      "label": "struct EnumerableSet.Set",
+      "members": [
+        {
+          "astId": 14703,
+          "contract": "project/contracts/CashRemunerationEIP712.sol:CashRemunerationEIP712",
+          "label": "_values",
+          "offset": 0,
+          "slot": "0",
+          "type": "t_array(t_bytes32)dyn_storage"
+        },
+        {
+          "astId": 14707,
+          "contract": "project/contracts/CashRemunerationEIP712.sol:CashRemunerationEIP712",
+          "label": "_positions",
+          "offset": 0,
+          "slot": "1",
+          "type": "t_mapping(t_bytes32,t_uint256)"
+        }
+      ],
+      "numberOfBytes": "64"
+    },
+    "t_uint256": {
+      "encoding": "inplace",
+      "label": "uint256",
+      "numberOfBytes": "32"
+    }
+  }
+}

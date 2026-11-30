@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "limits": {
+    "componentFunctionProps": 3,
+    "componentForwardedProps": 3,
+    "singleConsumerComposableNestedCalls": 1
+  },
+  "exceptions": [
+    {
+      "path": "src/composables/contracts/useOfficerRedeploy.ts",
+      "subject": "useOfficerRedeploy",
+      "metric": "singleConsumerComposableNestedCalls",
+      "allowed": 6,
+      "reason": "Workflow orchestrator coordinating Officer deployment, registration, cache refresh, and migration recovery; tracked by #2531."
+    }
+  ]
+}
